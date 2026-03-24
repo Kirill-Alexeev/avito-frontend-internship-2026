@@ -1,3 +1,4 @@
+// src/app/store/slices/adsSlice.ts
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '@shared/api/client';
@@ -9,6 +10,7 @@ export interface AdsState {
     total: number;
     loading: boolean;
     detailLoading: boolean;
+    saving: boolean;
     error: string | null;
 
     searchQuery: string;
@@ -27,6 +29,7 @@ const initialState: AdsState = {
     total: 0,
     loading: false,
     detailLoading: false,
+    saving: false,
     error: null,
 
     searchQuery: '',
@@ -68,6 +71,48 @@ export const fetchAdById = createAsyncThunk(
     }
 );
 
+export const updateAd = createAsyncThunk(
+    'ads/updateAd',
+    async ({ id, data }: { id: string; data: any }, { rejectWithValue, dispatch }) => {
+        try {
+            const updateData = {
+                title: data.title,
+                price: data.price,
+                category: data.category,
+                description: data.description || '',
+                params: data.params || {},
+                updatedAt: new Date().toISOString(),
+            };
+
+            const response = await apiClient.put(`/items/${id}`, updateData);
+
+            console.log('Update response:', response.data);
+
+            // Формируем полный объект объявления
+            const updatedAd = {
+                ...(response.data.data || response.data),
+                params: response.data.params || data.params || {},
+                updatedAt: response.data.updatedAt || new Date().toISOString(),
+            };
+
+            // Обновляем в store
+            dispatch(setCurrentAd(updatedAd));
+
+            // Обновляем в списке, если есть
+            dispatch(updateAdInList(updatedAd));
+
+            return updatedAd;
+        } catch (error: any) {
+            console.error('Update error:', error);
+            return rejectWithValue(
+                error.response?.data?.error ||
+                error.response?.data?.message ||
+                'Ошибка сохранения объявления'
+            );
+        }
+    }
+);
+
 const adsSlice = createSlice({
     name: 'ads',
     initialState,
@@ -106,32 +151,89 @@ const adsSlice = createSlice({
         clearCurrentAd: (state) => {
             state.currentAd = null;
         },
+        setCurrentAd: (state, action: PayloadAction<AdWithNeedsRevision>) => {
+            state.currentAd = {
+                ...action.payload,
+                params: action.payload.params || {},
+            };
+        },
+        // Добавляем reducer для обновления в списке
+        updateAdInList: (state, action: PayloadAction<AdWithNeedsRevision>) => {
+            const index = state.items.findIndex(item => item.id === action.payload.id);
+            if (index !== -1) {
+                state.items[index] = {
+                    ...action.payload,
+                    params: action.payload.params || {},
+                };
+            }
+        },
     },
     extraReducers: (builder) => {
         builder
-            // fetchAds
-            .addCase(fetchAds.pending, (state) => { state.loading = true; state.error = null; })
+            .addCase(fetchAds.pending, (state) => {
+                state.loading = true;
+                state.error = null;
+            })
             .addCase(fetchAds.fulfilled, (state, action) => {
                 state.loading = false;
-                state.items = action.payload.items;
-                state.total = action.payload.total;
+                if (action.payload && Array.isArray(action.payload.items)) {
+                    state.items = action.payload.items.map((item: { params: any; }) => ({
+                        ...item,
+                        params: item.params || {},
+                    }));
+                    state.total = action.payload.total || 0;
+                } else if (Array.isArray(action.payload)) {
+                    state.items = action.payload.map(item => ({
+                        ...item,
+                        params: item.params || {},
+                    }));
+                    state.total = action.payload.length;
+                } else {
+                    console.error('Unexpected fetchAds response structure:', action.payload);
+                    state.items = [];
+                    state.total = 0;
+                }
             })
             .addCase(fetchAds.rejected, (state, action) => {
                 state.loading = false;
                 state.error = action.error.message || 'Ошибка загрузки объявлений';
             })
-
             .addCase(fetchAdById.pending, (state) => {
                 state.detailLoading = true;
                 state.error = null;
             })
             .addCase(fetchAdById.fulfilled, (state, action) => {
                 state.detailLoading = false;
-                state.currentAd = action.payload;
+                state.currentAd = {
+                    ...action.payload,
+                    params: action.payload.params || {},
+                };
             })
             .addCase(fetchAdById.rejected, (state, action) => {
                 state.detailLoading = false;
                 state.error = action.error.message || 'Объявление не найдено';
+            })
+            .addCase(updateAd.pending, (state) => {
+                state.saving = true;
+                state.error = null;
+            })
+            .addCase(updateAd.fulfilled, (state, action) => {
+                state.saving = false;
+                state.currentAd = {
+                    ...action.payload,
+                    params: action.payload.params || {},
+                };
+                const index = state.items.findIndex(item => item.id === action.payload.id);
+                if (index !== -1) {
+                    state.items[index] = {
+                        ...action.payload,
+                        params: action.payload.params || {},
+                    };
+                }
+            })
+            .addCase(updateAd.rejected, (state, action) => {
+                state.saving = false;
+                state.error = action.payload as string;
             });
     },
 });
@@ -145,6 +247,8 @@ export const {
     setPage,
     resetFilters,
     clearCurrentAd,
+    setCurrentAd,
+    updateAdInList, // Экспортируем новый reducer
 } = adsSlice.actions;
 
 export default adsSlice.reducer;
