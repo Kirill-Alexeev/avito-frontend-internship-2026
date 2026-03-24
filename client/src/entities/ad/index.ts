@@ -1,41 +1,40 @@
-export type Category = 'auto' | 'real_estate' | 'electronics'
+export type Category = 'auto' | 'real_estate' | 'electronics';
 
-export interface AutoItemParams {
-    brand?: string
-    model?: string
-    yearOfManufacture?: number
-    transmission?: 'automatic' | 'manual'
-    mileage?: number
-    enginePower?: number
-}
+export type AutoParams = {
+    brand?: string;
+    model?: string;
+    yearOfManufacture?: number;
+    transmission?: 'automatic' | 'manual';
+    mileage?: number;
+    enginePower?: number;
+};
 
-export interface RealEstateItemParams {
-    type?: 'flat' | 'house' | 'room'
-    address?: string
-    area?: number
-    floor?: number
-}
+export type RealEstateParams = {
+    type?: 'flat' | 'house' | 'room';
+    address?: string;
+    area?: number;
+    floor?: number;
+};
 
-export interface ElectronicsItemParams {
-    type?: 'phone' | 'laptop' | 'misc'
-    brand?: string
-    model?: string
-    condition?: 'new' | 'used'
-    color?: string
-}
+export type ElectronicsParams = {
+    type?: 'phone' | 'laptop' | 'misc';
+    brand?: string;
+    model?: string;
+    condition?: 'new' | 'used';
+    color?: string;
+};
 
-export interface Ad {
-    id: string
-    category: Category
-    title: string
-    description?: string
-    price: number
-    params: AutoItemParams | RealEstateItemParams | ElectronicsItemParams
-    createdAt: string
-    needsRevision: boolean
-}
+export type ItemParams = AutoParams | RealEstateParams | ElectronicsParams;
 
-export interface AdsListResponse {
-    items: Ad[]
-    total: number
-}
+export type AdWithNeedsRevision = {
+    id: string;
+    category: Category;
+    title: string;
+    price: number;
+    description?: string;
+    createdAt: string;
+    updatedAt?: string;
+    params: ItemParams;
+    image?: string;
+    needsRevision: boolean;
+};

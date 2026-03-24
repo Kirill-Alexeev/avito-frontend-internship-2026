@@ -17,6 +17,9 @@
       "@app/*": [
         "client/src/app/*"
       ],
+      "@assets/*": [
+        "client/src/assets/*"
+      ],
       "@pages/*": [
         "client/src/pages/*"
       ],

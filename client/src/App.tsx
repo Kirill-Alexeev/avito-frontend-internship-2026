@@ -1,17 +1,20 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-import { AdsListPage } from '@pages/ads-list/AdsListPage'
-import { AdDetailPage } from '@pages/ad-detail/AdDetailPage'
-import { AdEditPage } from '@pages/ad-edit/AdEditPage'
+import { CssBaseline, ThemeProvider, createTheme } from '@mui/material';
+import { Outlet } from 'react-router-dom';
 
-export const App = () => {
+const theme = createTheme({
+  palette: {
+    mode: 'light',
+    primary: { main: '#00a650' },
+  },
+});
+
+function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/ads" element={<AdsListPage />} />
-        <Route path="/ads/:id" element={<AdDetailPage />} />
-        <Route path="/ads/:id/edit" element={<AdEditPage />} />
-        <Route path="/" element={<AdsListPage />} />
-      </Routes>
-    </BrowserRouter>
-  )
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Outlet />
+    </ThemeProvider>
+  );
 }
+
+export default App;

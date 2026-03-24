@@ -1,26 +1,22 @@
-import axios from 'axios'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080'
+import axios from 'axios';
 
 export const apiClient = axios.create({
-    baseURL: API_URL,
+    baseURL: 'http://localhost:8080',
+    timeout: 10000,
     headers: {
         'Content-Type': 'application/json',
     },
-})
+});
 
-export const adsApi = {
-    getAll: (params?: {
-        q?: string
-        limit?: number
-        skip?: number
-        needsRevision?: boolean
-        categories?: string
-        sortColumn?: string
-        sortDirection?: 'asc' | 'desc'
-    }) => apiClient.get('/items', { params }),
-
-    getById: (id: string) => apiClient.get(`/items/${id}`),
-
-    update: (id: string, data: any) => apiClient.put(`/items/${id}`, data),
-}
+apiClient.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        console.error('API Error:', {
+            status: error.response?.status,
+            data: error.response?.data,
+            message: error.message,
+            url: error.config?.url,
+        });
+        return Promise.reject(error);
+    }
+);
