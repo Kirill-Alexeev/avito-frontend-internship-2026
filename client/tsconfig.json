@@ -1,0 +1,37 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.node.json"
+    }
+  ],
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "client/src/*"
+      ],
+      "@app/*": [
+        "client/src/app/*"
+      ],
+      "@pages/*": [
+        "client/src/pages/*"
+      ],
+      "@widgets/*": [
+        "client/src/widgets/*"
+      ],
+      "@features/*": [
+        "client/src/features/*"
+      ],
+      "@entities/*": [
+        "client/src/entities/*"
+      ],
+      "@shared/*": [
+        "client/src/shared/*"
+      ]
+    }
+  }
+}
