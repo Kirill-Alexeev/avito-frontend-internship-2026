@@ -5,8 +5,10 @@ import type { AdWithNeedsRevision } from '@entities/ad';
 
 export interface AdsState {
     items: AdWithNeedsRevision[];
+    currentAd: AdWithNeedsRevision | null;
     total: number;
     loading: boolean;
+    detailLoading: boolean;
     error: string | null;
 
     searchQuery: string;
@@ -21,8 +23,10 @@ export interface AdsState {
 
 const initialState: AdsState = {
     items: [],
+    currentAd: null,
     total: 0,
     loading: false,
+    detailLoading: false,
     error: null,
 
     searchQuery: '',
@@ -42,7 +46,6 @@ export const fetchAds = createAsyncThunk(
         const { searchQuery, selectedCategories, onlyNeedsRevision, sortColumn, sortDirection, page, limit } = state.ads;
 
         const params = new URLSearchParams();
-
         if (searchQuery) params.append('q', searchQuery);
         if (selectedCategories.length > 0) params.append('categories', selectedCategories.join(','));
         if (onlyNeedsRevision) params.append('needsRevision', 'true');
@@ -53,6 +56,14 @@ export const fetchAds = createAsyncThunk(
         params.append('skip', ((page - 1) * limit).toString());
 
         const response = await apiClient.get(`/items?${params.toString()}`);
+        return response.data;
+    }
+);
+
+export const fetchAdById = createAsyncThunk(
+    'ads/fetchAdById',
+    async (id: string | number) => {
+        const response = await apiClient.get(`/items/${id}`);
         return response.data;
     }
 );
@@ -92,9 +103,13 @@ const adsSlice = createSlice({
             state.sortDirection = 'desc';
             state.page = 1;
         },
+        clearCurrentAd: (state) => {
+            state.currentAd = null;
+        },
     },
     extraReducers: (builder) => {
         builder
+            // fetchAds
             .addCase(fetchAds.pending, (state) => { state.loading = true; state.error = null; })
             .addCase(fetchAds.fulfilled, (state, action) => {
                 state.loading = false;
@@ -104,6 +119,19 @@ const adsSlice = createSlice({
             .addCase(fetchAds.rejected, (state, action) => {
                 state.loading = false;
                 state.error = action.error.message || 'Ошибка загрузки объявлений';
+            })
+
+            .addCase(fetchAdById.pending, (state) => {
+                state.detailLoading = true;
+                state.error = null;
+            })
+            .addCase(fetchAdById.fulfilled, (state, action) => {
+                state.detailLoading = false;
+                state.currentAd = action.payload;
+            })
+            .addCase(fetchAdById.rejected, (state, action) => {
+                state.detailLoading = false;
+                state.error = action.error.message || 'Объявление не найдено';
             });
     },
 });
@@ -116,6 +144,7 @@ export const {
     setLayout,
     setPage,
     resetFilters,
+    clearCurrentAd,
 } = adsSlice.actions;
 
 export default adsSlice.reducer;
