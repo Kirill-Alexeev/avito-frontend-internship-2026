@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@app/store/hooks';
 import { fetchAdById, updateAd } from '@app/store/slices/adsSlice';
@@ -12,6 +12,19 @@ export type FormData = {
     price: number;
     description?: string;
     params: Record<string, any>;
+};
+
+const getRequiredParams = (category: string): string[] => {
+    switch (category) {
+        case 'auto':
+            return ['brand', 'model', 'yearOfManufacture'];
+        case 'real_estate':
+            return ['type', 'address', 'area'];
+        case 'electronics':
+            return ['brand', 'model', 'condition'];
+        default:
+            return [];
+    }
 };
 
 export const useAdEdit = (id: string) => {
@@ -29,8 +42,10 @@ export const useAdEdit = (id: string) => {
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [touched, setTouched] = useState<Record<string, boolean>>({});
     const [saveError, setSaveError] = useState<string | null>(null);
     const [isLocalSaving, setIsLocalSaving] = useState(false);
+    const [showSuccessNotification, setShowSuccessNotification] = useState(false);
 
     const [aiLoading, setAiLoading] = useState({ price: false, description: false });
     const [priceTooltip, setPriceTooltip] = useState<{
@@ -59,10 +74,114 @@ export const useAdEdit = (id: string) => {
         isError: false,
     });
 
-    const priceButtonRef = useRef<HTMLButtonElement>(null);
-    const descButtonRef = useRef<HTMLButtonElement>(null);
-
     const isSaving = isSavingFromStore || isLocalSaving;
+
+    const getMissingOptionalFields = (): string[] => {
+        const missing: string[] = [];
+        const requiredParams = getRequiredParams(formData.category);
+
+        Object.entries(formData.params).forEach(([key, value]) => {
+            if (!requiredParams.includes(key) && (!value || value === '' || value === undefined)) {
+                missing.push(key);
+            }
+        });
+
+        if (!formData.description || formData.description.trim() === '') {
+            missing.push('description');
+        }
+
+        return missing;
+    };
+
+    const isFieldRequired = (fieldName: string): boolean => {
+        const requiredFields = ['title', 'price', 'category'];
+        if (requiredFields.includes(fieldName)) return true;
+
+        const requiredParams = getRequiredParams(formData.category);
+        if (requiredParams.includes(fieldName)) return true;
+
+        return false;
+    };
+
+    const validateField = (field: string, value: any): string => {
+        if (isFieldRequired(field)) {
+            if (!value || (typeof value === 'string' && !value.trim())) {
+                return 'Это поле обязательно для заполнения';
+            }
+
+            if (field === 'title' && value.length < 3) {
+                return 'Название должно содержать минимум 3 символа';
+            }
+            if (field === 'title' && value.length > 100) {
+                return 'Название не должно превышать 100 символов';
+            }
+            if (field === 'price' && (value <= 0 || isNaN(value))) {
+                return 'Цена должна быть больше 0';
+            }
+            if (field === 'price' && value > 100000000) {
+                return 'Цена не должна превышать 100 000 000 ₽';
+            }
+        }
+
+        return '';
+    };
+
+    const validateAll = (): boolean => {
+        const newErrors: Record<string, string> = {};
+
+        const requiredFields = ['title', 'price', 'category'];
+        requiredFields.forEach(field => {
+            const error = validateField(field, formData[field as keyof FormData]);
+            if (error) newErrors[field] = error;
+        });
+
+        const requiredParams = getRequiredParams(formData.category);
+        requiredParams.forEach(param => {
+            const error = validateField(param, formData.params[param]);
+            if (error) newErrors[param] = error;
+        });
+
+        setErrors(newErrors);
+        return Object.keys(newErrors).length === 0;
+    };
+
+    const canSave = (): boolean => {
+        if (!formData.title?.trim()) return false;
+        if (!formData.price || formData.price <= 0) return false;
+        if (!formData.category) return false;
+
+        const requiredParams = getRequiredParams(formData.category);
+        for (const param of requiredParams) {
+            const value = formData.params[param];
+            if (!value || (typeof value === 'string' && !value.trim())) {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    const handleBlur = (field: string) => {
+        setTouched(prev => ({ ...prev, [field]: true }));
+
+        let value: any;
+        if (field in formData) {
+            value = formData[field as keyof FormData];
+        } else {
+            value = formData.params[field];
+        }
+
+        const error = validateField(field, value);
+        if (error) {
+            setErrors(prev => ({ ...prev, [field]: error }));
+        } else {
+            setErrors(prev => {
+                const newErrors = { ...prev };
+                delete newErrors[field];
+                return newErrors;
+            });
+        }
+    };
 
     useEffect(() => {
         if (id && !currentAd) {
@@ -125,9 +244,19 @@ export const useAdEdit = (id: string) => {
             setFormData(prev => ({ ...prev, [field]: value }));
         }
 
-        if (errors[field]) {
-            setErrors(prev => ({ ...prev, [field]: '' }));
+        setTouched(prev => ({ ...prev, [field]: true }));
+
+        const error = validateField(field as string, value);
+        if (error) {
+            setErrors(prev => ({ ...prev, [field]: error }));
+        } else {
+            setErrors(prev => {
+                const newErrors = { ...prev };
+                delete newErrors[field];
+                return newErrors;
+            });
         }
+
         if (saveError) {
             setSaveError(null);
         }
@@ -138,38 +267,34 @@ export const useAdEdit = (id: string) => {
             ...prev,
             params: { ...prev.params, [key]: value }
         }));
+
+        setTouched(prev => ({ ...prev, [key]: true }));
+
+        const error = validateField(key, value);
+        if (error) {
+            setErrors(prev => ({ ...prev, [key]: error }));
+        } else {
+            setErrors(prev => {
+                const newErrors = { ...prev };
+                delete newErrors[key];
+                return newErrors;
+            });
+        }
+
         if (saveError) {
             setSaveError(null);
         }
     };
 
-    const validate = (): boolean => {
-        const newErrors: Record<string, string> = {};
-
-        if (!formData.title.trim()) {
-            newErrors.title = 'Название обязательно';
-        } else if (formData.title.length < 3) {
-            newErrors.title = 'Название должно содержать минимум 3 символа';
-        } else if (formData.title.length > 100) {
-            newErrors.title = 'Название не должно превышать 100 символов';
-        }
-
-        if (!formData.price || formData.price <= 0) {
-            newErrors.price = 'Цена должна быть больше 0';
-        } else if (formData.price > 100000000) {
-            newErrors.price = 'Цена не должна превышать 100 000 000 ₽';
-        }
-
-        if (!formData.category) {
-            newErrors.category = 'Категория обязательна';
-        }
-
-        setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
-    };
-
     const handleSave = async () => {
-        if (!validate()) return;
+        if (!validateAll()) {
+            const allFields = ['title', 'price', 'category', ...getRequiredParams(formData.category)];
+            const touchedFields: Record<string, boolean> = {};
+            allFields.forEach(field => { touchedFields[field] = true; });
+            setTouched(touchedFields);
+            return;
+        }
+
         if (isSaving) return;
 
         setIsLocalSaving(true);
@@ -188,13 +313,16 @@ export const useAdEdit = (id: string) => {
 
             localStorage.removeItem(`${STORAGE_KEY}-${id}`);
 
+            setShowSuccessNotification(true);
+            setTimeout(() => setShowSuccessNotification(false), 3000);
+
             setTimeout(() => {
                 navigate(`/ads/${id}`, { replace: true });
-            }, 100);
+            }, 500);
 
         } catch (err: any) {
             console.error('Ошибка сохранения:', err);
-            setSaveError(err.message || err.payload || 'Не удалось сохранить объявление. Попробуйте позже.');
+            setSaveError(err.message || err.payload || 'При попытке сохранить изменения произошла ошибка. Попробуйте ещё раз или зайдите позже.');
         } finally {
             setIsLocalSaving(false);
         }
@@ -220,7 +348,6 @@ export const useAdEdit = (id: string) => {
 
     const suggestPrice = async (event: React.MouseEvent<HTMLElement>) => {
         const button = event.currentTarget;
-
         setAiLoading(prev => ({ ...prev, price: true }));
 
         try {
@@ -266,7 +393,6 @@ export const useAdEdit = (id: string) => {
 
     const suggestDescription = async (event: React.MouseEvent<HTMLElement>) => {
         const button = event.currentTarget;
-
         setAiLoading(prev => ({ ...prev, description: true }));
 
         try {
@@ -311,23 +437,26 @@ export const useAdEdit = (id: string) => {
     return {
         formData,
         errors,
+        touched,
         isSaving,
         saveError,
+        showSuccessNotification,
         aiLoading,
         updateField,
         updateParam,
+        handleBlur,
         handleSave,
         handleCancel,
         suggestPrice,
         suggestDescription,
         isLoading: detailLoading && !currentAd,
+        canSave: canSave(),
+        missingOptionalFields: getMissingOptionalFields(),
         priceTooltip,
         descTooltip,
         applySuggestedPrice,
         applySuggestedDescription,
         closePriceTooltip,
         closeDescTooltip,
-        priceButtonRef,
-        descButtonRef,
     };
 };
