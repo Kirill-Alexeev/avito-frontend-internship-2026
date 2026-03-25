@@ -4,12 +4,11 @@ import { Link } from 'react-router-dom';
 import type { AdWithNeedsRevision } from '@entities/ad';
 
 interface Props {
-    ad: AdWithNeedsRevision | null; // Добавляем возможность null
+    ad: AdWithNeedsRevision | null;
     formatDate: (date: string) => string;
 }
 
 export const AdDetailHeader = ({ ad, formatDate }: Props) => {
-    // Защита от undefined
     if (!ad) {
         return (
             <Box display="flex" justifyContent="space-between" alignItems="flex-start" mb={4}>
@@ -22,10 +21,8 @@ export const AdDetailHeader = ({ ad, formatDate }: Props) => {
         );
     }
 
-    // Защита от undefined для price
     const formattedPrice = ad.price ? ad.price.toLocaleString('ru-RU') : '0';
 
-    // Защита от undefined для дат
     const formattedCreatedAt = ad.createdAt ? formatDate(ad.createdAt) : 'Дата неизвестна';
     const formattedUpdatedAt = ad.updatedAt ? formatDate(ad.updatedAt) : null;
 

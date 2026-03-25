@@ -1,4 +1,3 @@
-// src/pages/ads-list/AdsListPage.tsx
 import { useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '@app/store/hooks';
 import {

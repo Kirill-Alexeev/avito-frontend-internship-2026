@@ -7,7 +7,6 @@ type Props = {
 };
 
 export const DynamicParamsFields = ({ category, params, updateParam }: Props) => {
-    // Поля для категории "Авто"
     if (category === 'auto') {
         return (
             <Box sx={{ mb: 3 }}>
@@ -63,7 +62,6 @@ export const DynamicParamsFields = ({ category, params, updateParam }: Props) =>
         );
     }
 
-    // Поля для категории "Недвижимость"
     if (category === 'real_estate') {
         return (
             <Box sx={{ mb: 3 }}>
@@ -105,7 +103,6 @@ export const DynamicParamsFields = ({ category, params, updateParam }: Props) =>
         );
     }
 
-    // Поля для категории "Электроника"
     if (category === 'electronics') {
         return (
             <Box sx={{ mb: 3 }}>

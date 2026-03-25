@@ -23,7 +23,7 @@ export const AdEditPage = () => {
                 </Typography>
 
                 <Typography variant="body2" color="text.secondary" mb={4}>
-                    Измените информацию об объявлении. Все изменения будут автоматически сохранены в черновике.
+                    Измените информацию об объявлении. AI поможет улучшить описание и определить рыночную цену.
                 </Typography>
 
                 <Paper sx={{ p: 4, borderRadius: 3 }}>

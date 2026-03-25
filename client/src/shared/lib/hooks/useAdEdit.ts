@@ -1,8 +1,8 @@
-// src/features/ad-edit/model/useAdEdit.ts
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@app/store/hooks';
 import { fetchAdById, updateAd } from '@app/store/slices/adsSlice';
+import { generateDescription, suggestMarketPrice } from '@shared/lib/ai/aiService';
 
 const STORAGE_KEY = 'ad-edit-draft';
 
@@ -32,71 +32,94 @@ export const useAdEdit = (id: string) => {
     const [saveError, setSaveError] = useState<string | null>(null);
     const [isLocalSaving, setIsLocalSaving] = useState(false);
 
-    // Используем состояние сохранения из store или локальное
+    const [aiLoading, setAiLoading] = useState({ price: false, description: false });
+    const [priceTooltip, setPriceTooltip] = useState<{
+        open: boolean;
+        anchorEl: HTMLElement | null;
+        content: string;
+        isError: boolean;
+        suggestedPrice?: number;
+    }>({
+        open: false,
+        anchorEl: null,
+        content: '',
+        isError: false,
+    });
+
+    const [descTooltip, setDescTooltip] = useState<{
+        open: boolean;
+        anchorEl: HTMLElement | null;
+        content: string;
+        isError: boolean;
+        suggestedDescription?: string;
+    }>({
+        open: false,
+        anchorEl: null,
+        content: '',
+        isError: false,
+    });
+
+    const priceButtonRef = useRef<HTMLButtonElement>(null);
+    const descButtonRef = useRef<HTMLButtonElement>(null);
+
     const isSaving = isSavingFromStore || isLocalSaving;
 
-    // Загрузка объявления
     useEffect(() => {
         if (id && !currentAd) {
             dispatch(fetchAdById(id));
         }
     }, [id, dispatch, currentAd]);
 
-    // Заполнение формы при загрузке объявления + восстановление черновика
     useEffect(() => {
         if (currentAd) {
             const savedDraft = localStorage.getItem(`${STORAGE_KEY}-${id}`);
             if (savedDraft) {
                 try {
                     const draft = JSON.parse(savedDraft);
-                    setFormData(draft);
+                    setFormData({
+                        ...draft,
+                        price: Math.round(Number(draft.price)),
+                    });
                 } catch (e) {
                     console.error('Failed to parse draft:', e);
                     setFormData({
                         category: currentAd.category,
                         title: currentAd.title,
-                        price: currentAd.price,
+                        price: Math.round(Number(currentAd.price)),
                         description: currentAd.description || '',
-                        params: { ...currentAd.params },
+                        params: currentAd.params || {},
                     });
                 }
             } else {
                 setFormData({
                     category: currentAd.category,
                     title: currentAd.title,
-                    price: currentAd.price,
+                    price: Math.round(Number(currentAd.price)),
                     description: currentAd.description || '',
-                    params: { ...currentAd.params },
+                    params: currentAd.params || {},
                 });
             }
         }
     }, [currentAd, id]);
 
-    // Сохранение черновика при изменении формы
     useEffect(() => {
         if (id && formData.title) {
             localStorage.setItem(`${STORAGE_KEY}-${id}`, JSON.stringify(formData));
         }
     }, [formData, id]);
 
-    // Отслеживаем ошибки из store
     useEffect(() => {
         if (error) {
             setSaveError(error);
-            // Очищаем ошибку через 5 секунд
             const timer = setTimeout(() => setSaveError(null), 5000);
             return () => clearTimeout(timer);
         }
     }, [error]);
 
     const updateField = (field: keyof FormData, value: any) => {
-        // Для поля price обрабатываем особо
         if (field === 'price') {
-            // Преобразуем в целое число, удаляя все дробные части
             const intValue = Math.floor(Number(value));
-            // Проверяем, что это число
             const cleanValue = isNaN(intValue) ? 0 : intValue;
-
             setFormData(prev => ({ ...prev, [field]: cleanValue }));
         } else {
             setFormData(prev => ({ ...prev, [field]: value }));
@@ -120,7 +143,6 @@ export const useAdEdit = (id: string) => {
         }
     };
 
-    // Валидация
     const validate = (): boolean => {
         const newErrors: Record<string, string> = {};
 
@@ -146,58 +168,39 @@ export const useAdEdit = (id: string) => {
         return Object.keys(newErrors).length === 0;
     };
 
-    // Сохранение
     const handleSave = async () => {
-        // Проверяем валидацию
-        if (!validate()) {
-            return;
-        }
-
-        // Проверяем, не идет ли уже сохранение
-        if (isSaving) {
-            return;
-        }
+        if (!validate()) return;
+        if (isSaving) return;
 
         setIsLocalSaving(true);
         setSaveError(null);
 
         try {
-            // Подготавливаем данные для отправки
             const updateData = {
                 title: formData.title.trim(),
-                price: Number(formData.price),
+                price: Math.round(Number(formData.price)),
                 category: formData.category,
                 description: formData.description?.trim() || '',
                 params: formData.params,
             };
 
-            // Отправляем запрос на обновление
-            const result = await dispatch(updateAd({ id, data: updateData })).unwrap();
+            await dispatch(updateAd({ id, data: updateData })).unwrap();
 
-            console.log('Update successful:', result);
-
-            // Удаляем черновик
             localStorage.removeItem(`${STORAGE_KEY}-${id}`);
 
-            // Показываем уведомление об успехе (можно добавить toast)
-            // dispatch(showNotification({ message: 'Объявление успешно сохранено', type: 'success' }));
-
-            // Переходим на страницу объявления
-            navigate(`/ads/${id}`, { replace: true });
+            setTimeout(() => {
+                navigate(`/ads/${id}`, { replace: true });
+            }, 100);
 
         } catch (err: any) {
             console.error('Ошибка сохранения:', err);
-            setSaveError(err.message || 'Не удалось сохранить объявление. Попробуйте позже.');
-
-            // Показываем ошибку пользователю
-            // dispatch(showNotification({ message: saveError, type: 'error' }));
+            setSaveError(err.message || err.payload || 'Не удалось сохранить объявление. Попробуйте позже.');
         } finally {
             setIsLocalSaving(false);
         }
     };
 
     const handleCancel = () => {
-        // Спрашиваем подтверждение, если есть несохраненные изменения
         const hasChanges = JSON.stringify(formData) !== JSON.stringify({
             category: currentAd?.category,
             title: currentAd?.title,
@@ -211,21 +214,98 @@ export const useAdEdit = (id: string) => {
             if (!confirm) return;
         }
 
-        // Удаляем черновик
         localStorage.removeItem(`${STORAGE_KEY}-${id}`);
-
-        // Возвращаемся на страницу объявления
         navigate(`/ads/${id}`);
     };
 
-    // AI: Узнать рыночную цену (заглушка)
-    const suggestPrice = async () => {
-        // Реализация AI запроса
+    const suggestPrice = async (event: React.MouseEvent<HTMLElement>) => {
+        const button = event.currentTarget;
+
+        setAiLoading(prev => ({ ...prev, price: true }));
+
+        try {
+            const suggestedPrice = await suggestMarketPrice({
+                title: formData.title,
+                category: formData.category,
+                description: formData.description,
+                params: formData.params,
+                currentPrice: formData.price,
+            });
+
+            const formattedPrice = suggestedPrice.toLocaleString('ru-RU');
+
+            setPriceTooltip({
+                open: true,
+                anchorEl: button,
+                content: `AI предлагает цену: ${formattedPrice} ₽`,
+                isError: false,
+                suggestedPrice: suggestedPrice,
+            });
+        } catch (error: any) {
+            setPriceTooltip({
+                open: true,
+                anchorEl: button,
+                content: error.message || 'Произошла ошибка при запросе к AI. Попробуйте повторить запрос позже.',
+                isError: true,
+            });
+        } finally {
+            setAiLoading(prev => ({ ...prev, price: false }));
+        }
     };
 
-    // AI: Улучшить описание (заглушка)
-    const suggestDescription = async () => {
-        // Реализация AI запроса
+    const applySuggestedPrice = () => {
+        if (priceTooltip.suggestedPrice) {
+            updateField('price', priceTooltip.suggestedPrice);
+        }
+        setPriceTooltip(prev => ({ ...prev, open: false, anchorEl: null }));
+    };
+
+    const closePriceTooltip = () => {
+        setPriceTooltip(prev => ({ ...prev, open: false, anchorEl: null }));
+    };
+
+    const suggestDescription = async (event: React.MouseEvent<HTMLElement>) => {
+        const button = event.currentTarget;
+
+        setAiLoading(prev => ({ ...prev, description: true }));
+
+        try {
+            const improvedDescription = await generateDescription({
+                title: formData.title,
+                category: formData.category,
+                currentDescription: formData.description,
+                params: formData.params,
+                price: formData.price,
+            });
+
+            setDescTooltip({
+                open: true,
+                anchorEl: button,
+                content: improvedDescription,
+                isError: false,
+                suggestedDescription: improvedDescription,
+            });
+        } catch (error: any) {
+            setDescTooltip({
+                open: true,
+                anchorEl: button,
+                content: error.message || 'Произошла ошибка при запросе к AI. Попробуйте повторить запрос позже.',
+                isError: true,
+            });
+        } finally {
+            setAiLoading(prev => ({ ...prev, description: false }));
+        }
+    };
+
+    const applySuggestedDescription = () => {
+        if (descTooltip.suggestedDescription) {
+            updateField('description', descTooltip.suggestedDescription);
+        }
+        setDescTooltip(prev => ({ ...prev, open: false, anchorEl: null }));
+    };
+
+    const closeDescTooltip = () => {
+        setDescTooltip(prev => ({ ...prev, open: false, anchorEl: null }));
     };
 
     return {
@@ -233,7 +313,7 @@ export const useAdEdit = (id: string) => {
         errors,
         isSaving,
         saveError,
-        aiLoading: { price: false, description: false },
+        aiLoading,
         updateField,
         updateParam,
         handleSave,
@@ -241,5 +321,13 @@ export const useAdEdit = (id: string) => {
         suggestPrice,
         suggestDescription,
         isLoading: detailLoading && !currentAd,
+        priceTooltip,
+        descTooltip,
+        applySuggestedPrice,
+        applySuggestedDescription,
+        closePriceTooltip,
+        closeDescTooltip,
+        priceButtonRef,
+        descButtonRef,
     };
 };

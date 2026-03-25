@@ -1,4 +1,3 @@
-// src/app/store/slices/adsSlice.ts
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { apiClient } from '@shared/api/client';
@@ -88,17 +87,14 @@ export const updateAd = createAsyncThunk(
 
             console.log('Update response:', response.data);
 
-            // Формируем полный объект объявления
             const updatedAd = {
                 ...(response.data.data || response.data),
                 params: response.data.params || data.params || {},
                 updatedAt: response.data.updatedAt || new Date().toISOString(),
             };
 
-            // Обновляем в store
             dispatch(setCurrentAd(updatedAd));
 
-            // Обновляем в списке, если есть
             dispatch(updateAdInList(updatedAd));
 
             return updatedAd;
@@ -157,7 +153,6 @@ const adsSlice = createSlice({
                 params: action.payload.params || {},
             };
         },
-        // Добавляем reducer для обновления в списке
         updateAdInList: (state, action: PayloadAction<AdWithNeedsRevision>) => {
             const index = state.items.findIndex(item => item.id === action.payload.id);
             if (index !== -1) {
@@ -248,7 +243,7 @@ export const {
     resetFilters,
     clearCurrentAd,
     setCurrentAd,
-    updateAdInList, // Экспортируем новый reducer
+    updateAdInList,
 } = adsSlice.actions;
 
 export default adsSlice.reducer;
